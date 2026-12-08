@@ -4,6 +4,20 @@
 // =========================================================
 const WHATSAPP_NUMBER = "919876543210";
 
+// Exact Price Lookup Table (in INR ₹)
+const PRICE_CHART = {
+  "1 Inch": {
+    "60 Meter": { "1 Piece": 22, "3 Pieces": 65, "12 Pieces": 250 },
+    "80 Meter": { "1 Piece": 30, "3 Pieces": 90, "12 Pieces": 335 },
+    "100 Meter": { "1 Piece": 35, "3 Pieces": 105, "12 Pieces": 420 }
+  },
+  "2 Inch": {
+    "60 Meter": { "1 Piece": 42, "3 Pieces": 125, "6 Pieces": 250 },
+    "80 Meter": { "1 Piece": 56, "3 Pieces": 165, "6 Pieces": 335 },
+    "100 Meter": { "1 Piece": 70, "3 Pieces": 210, "6 Pieces": 420 }
+  }
+};
+
 $(document).ready(function () {
   // 1. Initialize Hero Product Image Owl Carousel
   const $heroCarousel = $("#heroProductCarousel");
@@ -53,9 +67,10 @@ $(document).ready(function () {
   $("#variantsCarousel").owlCarousel({
     loop: true,
     margin: 24,
-    nav: true,
+    nav: false,
     dots: true,
-    autoplay: false,
+    autoplay: true,
+    autoplayTimeout: 4000,
     navText: [
       '<i class="bi bi-chevron-left"></i>',
       '<i class="bi bi-chevron-right"></i>'
@@ -67,36 +82,89 @@ $(document).ready(function () {
     }
   });
 
-  // 3. Build Live WhatsApp Message Preview
+  // 3. Dynamically update Pack Options when Width changes (12 Pcs for 1 Inch vs 6 Pcs for 2 Inch)
+  function updatePackDropdown(preferredPack = null) {
+    const width = $("#tapeWidth").val();
+    const $packSelect = $("#tapePack");
+    const currentSelection = preferredPack || $packSelect.val();
+
+    $packSelect.empty();
+    $packSelect.append('<option value="1 Piece">Single Roll (1 Pc)</option>');
+    $packSelect.append('<option value="3 Pieces">3-Piece Pack (3 Pcs)</option>');
+
+    if (width === "1 Inch") {
+      $packSelect.append('<option value="12 Pieces">12-Piece Pack (12 Pcs)</option>');
+      if (currentSelection === "12 Pieces" || currentSelection === "6 Pieces") {
+        $packSelect.val("12 Pieces");
+      } else {
+        $packSelect.val(currentSelection);
+      }
+    } else {
+      $packSelect.append('<option value="6 Pieces">6-Piece Pack (6 Pcs)</option>');
+      if (currentSelection === "6 Pieces" || currentSelection === "12 Pieces") {
+        $packSelect.val("6 Pieces");
+      } else {
+        $packSelect.val(currentSelection);
+      }
+    }
+  }
+
+  // 4. Calculate Price & Build Live WhatsApp Message Preview
   function buildWhatsAppMessage() {
-    const name = $("#custName").val().trim() || "[Your Name / Company]";
-    const city = $("#custCity").val().trim() || "[Your City]";
-    const product = $("#tapeType").val();
-    const qty = $("#tapeQty").val().trim() || "[Quantity Needed]";
+    const name = $("#custName").val().trim() || "[Your Name / Shop]";
+    const city = $("#custCity").val().trim() || "[Your Area / City]";
+    const width = $("#tapeWidth").val();
+    const length = $("#tapeLength").val();
+    const pack = $("#tapePack").val();
+    const qty = Math.max(1, parseInt($("#tapeQty").val(), 10) || 1);
     const notes = $("#custNotes").val().trim();
 
-    let message = `Hello! I would like to inquire about *Wonder 555 Transparent Packing Tape*.\n\n`;
-    message += `*Name / Company:* ${name}\n`;
+    const unitRate = PRICE_CHART[width][length][pack];
+    const totalAmount = unitRate * qty;
+
+    // Update UI Price Badges
+    $("#unitRateLabel").text(`₹${unitRate} / ${pack === "1 Piece" ? "roll" : "pack"}`);
+    $("#totalPriceDisplay").text(`₹${totalAmount}`);
+
+    let message = `Hello! I want to place an order / inquiry for *Wonder 555 Transparent Packing Tape*.\n\n`;
+    message += `*Name / Shop:* ${name}\n`;
     message += `*Location:* ${city}\n`;
-    message += `*Tape Variant:* ${product}\n`;
-    message += `*Required Quantity:* ${qty}\n`;
+    message += `*Tape Size:* ${width} × ${length}\n`;
+    message += `*Pack Option:* ${pack} (₹${unitRate} each)\n`;
+    message += `*Order Quantity:* ${qty} ${pack === "1 Piece" ? "Roll(s)" : "Pack(s)"}\n`;
+    message += `*Estimated Total:* ₹${totalAmount}\n`;
+
     if (notes) {
-      message += `*Additional Notes:* ${notes}\n`;
+      message += `*Notes:* ${notes}\n`;
     }
-    message += `\nPlease share your best price quote and availability.`;
+    message += `\nPlease confirm availability and delivery details.`;
 
     $("#livePreviewText").text(message);
     return message;
   }
 
-  // Update live preview on any input change
-  $("#custName, #custCity, #tapeType, #tapeQty, #custNotes").on("input change", buildWhatsAppMessage);
+  // Event listeners for form inputs
+  $("#tapeWidth").on("change", function () {
+    updatePackDropdown();
+    buildWhatsAppMessage();
+  });
+
+  $("#custName, #custCity, #tapeLength, #tapePack, #tapeQty, #custNotes").on("input change", buildWhatsAppMessage);
+
+  // Initialize defaults
+  updatePackDropdown("6 Pieces");
   buildWhatsAppMessage();
 
-  // 4. Select Variant Button -> Pre-fill form & smooth scroll to inquiry
+  // 5. Select Variant Button from Carousel or Table -> Auto-fill Calculator & Scroll
   $(document).on("click", ".select-variant-btn", function () {
-    const selectedProduct = $(this).data("product");
-    $("#tapeType").val(selectedProduct);
+    const width = $(this).data("width");
+    const length = $(this).data("length");
+    const pack = $(this).data("pack");
+
+    $("#tapeWidth").val(width);
+    updatePackDropdown(pack);
+    $("#tapeLength").val(length);
+    $("#tapeQty").val(1);
     buildWhatsAppMessage();
 
     $("html, body").animate(
@@ -106,7 +174,7 @@ $(document).ready(function () {
     $("#custName").focus();
   });
 
-  // 5. Submit Form -> Open WhatsApp Web / App
+  // 6. Submit Form -> Open WhatsApp Web / App
   $("#whatsappQuoteForm").on("submit", function (e) {
     e.preventDefault();
     const finalMessage = buildWhatsAppMessage();
@@ -114,9 +182,9 @@ $(document).ready(function () {
     window.open(waUrl, "_blank");
   });
 
-  // 6. Floating WhatsApp Quick Chat Button
+  // 7. Floating WhatsApp Quick Chat Button
   $("#floatingWaBtn").on("click", function () {
-    const quickMsg = "Hello! I visited your website and want to inquire about Wonder 555 Transparent Packing Tape.";
+    const quickMsg = "Hello! I visited your website and want to inquire about Wonder 555 Transparent Packing Tape (1 Inch / 2 Inch).";
     const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(quickMsg)}`;
     window.open(waUrl, "_blank");
   });
